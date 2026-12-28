@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChessPulse — Local Stockfish Game Review</title>
+  <link rel="stylesheet" href="review.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/icons/icon-48.png" alt="ChessPulse" class="brand-icon" />
+      <div style="min-width:0">
+        <div class="brand-title">ChessPulse Local Review</div>
+        <div class="brand-sub" id="gameSubtitle">Load a Chess.com game or import PGN to begin</div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <select id="sampleSelect" class="select-ctrl" title="Load a built-in sample game">
+        <option value="">Sample games...</option>
+      </select>
+      <button id="btnImportPgn" class="btn btn-primary" type="button">Import PGN</button>
+      <button id="btnFlip" class="btn" type="button" title="Flip board (F)">Flip</button>
+      <select id="themeSelect" class="select-ctrl" title="Board theme">
+        <option value="green">Green</option>
+        <option value="wood">Wood</option>
+        <option value="slate">Slate</option>
+      </select>
+      <button id="btnSound" class="btn btn-icon" type="button" title="Toggle sound">🔊</button>
+    </div>
+  </header>
+
+  <div id="noticeBanner" class="notice-banner hidden">
+    <span id="noticeText"></span>
+    <span id="noticeLink"></span>
+  </div>
+
+  <main class="workspace">
+    <!-- Left / Center: Board + Controls + Eval Graph -->
+    <section class="board-column">
+      <div class="board-stage">
+        <!-- Top Player Bar -->
+        <div class="player-bar" id="topPlayerBar">
+          <div class="player-info">
+            <span class="player-color-dot b" id="topColorDot"></span>
+            <div style="min-width:0">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span class="player-name" id="topName">Black</span>
+                <span class="player-elo" id="topElo"></span>
+              </div>
+              <div class="player-material" id="topMaterial"></div>
+            </div>
+          </div>
+          <div class="player-right">
+            <span class="accuracy-pill hidden" id="topAccuracy"></span>
+            <span class="clock-pill hidden" id="topClock"></span>
+          </div>
+        </div>
+
+        <!-- Eval Bar + Chessboard -->
+        <div class="board-row">
+          <div class="eval-bar" id="evalBar" title="Stockfish Evaluation (White perspective)">
+            <div class="eval-bar-label top" id="evalLabelTop"></div>
+            <div class="eval-bar-white" id="evalBarWhite"></div>
+            <div class="eval-bar-label bottom" id="evalLabelBottom">0.00</div>
+          </div>
+          <div id="boardContainer"></div>
+        </div>
+
+        <!-- Bottom Player Bar -->
+        <div class="player-bar" id="bottomPlayerBar">
+          <div class="player-info">
+            <span class="player-color-dot w" id="bottomColorDot"></span>
+            <div style="min-width:0">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span class="player-name" id="bottomName">White</span>
+                <span class="player-elo" id="bottomElo"></span>
+              </div>
+              <div class="player-material" id="bottomMaterial"></div>
+            </div>
+          </div>
+          <div class="player-right">
+            <span class="accuracy-pill hidden" id="bottomAccuracy"></span>
+            <span class="clock-pill hidden" id="bottomClock"></span>
+          </div>
+        </div>
+
+        <!-- Controls Card -->
+        <div class="controls-card">
+          <div class="controls-row">
+            <div class="nav-btns">
+              <button class="btn btn-icon" id="btnFirst" type="button" title="Start (↑)">⏮</button>
+              <button class="btn btn-icon" id="btnPrev" type="button" title="Previous (←)">◀</button>
+              <button class="btn btn-icon" id="btnPlay" type="button" title="Auto-play (Space)">▶</button>
+              <button class="btn btn-icon" id="btnNext" type="button" title="Next (→)">▶|</button>
+              <button class="btn btn-icon" id="btnLast" type="button" title="End (↓)">⏭</button>
+            </div>
+
+            <div class="depth-ctrl" title="Stockfish search depth (higher = stronger & slower)">
+              <span>Depth</span>
+              <input id="depthSlider" type="range" min="8" max="22" step="1" value="13" />
+              <span class="depth-badge" id="depthValue">13</span>
+            </div>
+
+            <div style="display:flex;gap:6px">
+              <button class="btn btn-primary" id="btnAnalyze" type="button">Analyze Game</button>
+              <button class="btn btn-danger hidden" id="btnStop" type="button">Stop</button>
+            </div>
+          </div>
+
+          <div id="progressWrap" class="progress-wrap hidden">
+            <div class="progress-label">
+              <span id="progressText">Analyzing game with Stockfish 19...</span>
+              <span id="progressPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Evaluation Graph -->
+        <div class="eval-graph-card">
+          <div class="eval-graph-header">
+            <span>Evaluation Advantage Graph (click any point to jump)</span>
+            <span id="evalGraphMeta"></span>
+          </div>
+          <canvas id="evalGraph"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Sidebar -->
+    <aside class="sidebar">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="review" type="button">Review</button>
+        <button class="tab-btn" data-tab="engine" type="button">Engine Lines</button>
+        <button class="tab-btn" data-tab="cheat" type="button">Engine Check</button>
+      </div>
+
+      <!-- Tab 1: Review -->
+      <div class="tab-pane" id="tab-review">
+        <div class="coach-card">
+          <div class="coach-head">
+            <div class="coach-title">
+              <span class="cat-dot" id="coachBadge" style="background:#334155">•</span>
+              <span id="coachTitle">Starting Position</span>
+            </div>
+            <span class="coach-eval" id="coachEval">0.00</span>
+          </div>
+          <div class="coach-desc" id="coachDesc">
+            Click <strong>Analyze Game</strong> to classify every move (Brilliant, Great, Best, Miss, Mistake, Blunder) and run engine-use detection locally with Stockfish 19.
+          </div>
+          <div id="exploreBanner" class="explore-pill hidden">
+            <span>Exploring a custom line off the main game.</span>
+            <button id="btnResetLine" class="btn" style="padding:3px 8px;font-size:11px" type="button">Back to game</button>
+          </div>
+        </div>
+
+        <div class="acc-grid">
+          <div class="acc-card">
+            <div class="acc-card-label" id="accWhiteName">White</div>
+            <div class="acc-card-val" id="accWhiteVal">—</div>
+            <div class="acc-card-sub" id="accWhiteSub">ACPL: —</div>
+          </div>
+          <div class="acc-card">
+            <div class="acc-card-label" id="accBlackName">Black</div>
+            <div class="acc-card-val" id="accBlackVal">—</div>
+            <div class="acc-card-sub" id="accBlackSub">ACPL: —</div>
+          </div>
+        </div>
+
+        <div class="cat-table" id="catTable">
+          <div class="cat-row cat-row-header">
+            <span>Icon</span>
+            <span>Category</span>
+            <span style="text-align:center">White</span>
+            <span style="text-align:center">Black</span>
+          </div>
+        </div>
+
+        <div class="section-heading">Move List</div>
+        <div class="move-list-wrap" id="moveList"></div>
+
+        <!-- Support / Tip Card -->
+        <div class="support-card" id="supportCard">
+          <div class="support-head">
+            <span class="support-title">Support ChessPulse</span>
+            <span class="support-tag">100% Free • No Ads</span>
+          </div>
+          <div class="support-sub">
+            Enjoying local Stockfish game reviews? Tips help keep this extension free and ad-free.
+          </div>
+
+          <div class="support-row">
+            <span class="support-badge cashapp">$</span>
+            <div class="support-detail">
+              <div class="support-label">Cash App</div>
+              <a class="support-value cashapp-link" href="https://cash.app/$hiwnf" target="_blank" rel="noopener noreferrer">$hiwnf</a>
+            </div>
+            <button class="btn support-copy-btn" type="button" data-copy="$hiwnf">Copy</button>
+          </div>
+
+          <div class="support-row support-btc-row">
+            <img src="assets/btc-qr.png" alt="Bitcoin QR code" class="support-qr-thumb" id="btcQrThumb" title="Click to enlarge QR code" />
+            <div class="support-detail">
+              <div class="support-label">
+                <span class="support-badge btc">₿</span>
+                Bitcoin (BTC)
+              </div>
+              <div class="support-value support-btc-addr" title="bc1qm2yn2vka6lgjlmrcu7weyan4k765cd9l9rcae5">bc1qm2yn2vka6lgjlmrcu7weyan4k765cd9l9rcae5</div>
+              <div class="support-btc-actions">
+                <button class="btn support-copy-btn" type="button" data-copy="bc1qm2yn2vka6lgjlmrcu7weyan4k765cd9l9rcae5">Copy Address</button>
+                <button class="btn support-qr-btn" type="button" id="btnShowQr">Show QR</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Live Engine Lines -->
+      <div class="tab-pane hidden" id="tab-engine">
+        <div class="engine-meta">
+          <span id="liveEngineStatus">Stockfish 19 WASM ready</span>
+          <label style="display:flex;align-items:center;gap:6px">
+            Lines
+            <select id="multiPvSelect" class="select-ctrl" style="padding:3px 7px;font-size:11.5px">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3" selected>3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="pv-list" id="pvList">
+          <div style="color:var(--text-muted);font-size:12.5px;padding:12px;text-align:center">
+            Step through a move or play on the board to see live Stockfish analysis lines.
+          </div>
+        </div>
+
+        <div class="controls-card" style="padding:9px 10px">
+          <div class="controls-row" style="font-size:12px;color:var(--text-muted)">
+            <span>Live Analysis Depth</span>
+            <input id="liveDepthSlider" type="range" min="10" max="24" step="1" value="16" style="flex:1;accent-color:var(--accent)" />
+            <span class="depth-badge" id="liveDepthValue">16</span>
+          </div>
+          <div class="controls-row" style="justify-content:flex-start;gap:8px">
+            <button id="btnRunLive" class="btn btn-primary" type="button">Analyze Current Position</button>
+            <button id="btnShowArrow" class="btn" type="button">Best Arrow: ON</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Engine / Suspicious Pattern Detector -->
+      <div class="tab-pane hidden" id="tab-cheat">
+        <div class="disclaimer">
+          <strong>Important disclaimer:</strong> These metrics compare played moves against Stockfish to highlight <em>engine-like movement patterns</em> (Top-1 match, sharp-position accuracy, streak length, CPL consistency, mid-game shifts, and clock uniformity). Statistical heuristics <strong>cannot prove cheating</strong>.
+        </div>
+
+        <div id="cheatEmpty" style="color:var(--text-muted);text-align:center;padding:24px 12px;font-size:13px">
+          Run <strong>Analyze Game</strong> first to generate the engine-use correlation report for both players.
+        </div>
+
+        <div id="cheatContent" class="hidden" style="display:flex;flex-direction:column;gap:11px">
+          <div class="detector-player-toggle">
+            <div class="score-summary-card active" id="cheatCardW">
+              <div class="score-header">
+                <span>WHITE</span>
+                <span id="cheatNameW" style="font-weight:700;color:var(--text)">White</span>
+              </div>
+              <div class="score-big" id="cheatScoreW">—</div>
+              <span class="tier-pill" id="cheatTierW">Low</span>
+            </div>
+            <div class="score-summary-card" id="cheatCardB">
+              <div class="score-header">
+                <span>BLACK</span>
+                <span id="cheatNameB" style="font-weight:700;color:var(--text)">Black</span>
+              </div>
+              <div class="score-big" id="cheatScoreB">—</div>
+              <span class="tier-pill" id="cheatTierB">Low</span>
+            </div>
+          </div>
+
+          <div class="section-heading">Per-Move Centipawn Loss &amp; Streaks</div>
+          <canvas id="cheatChart"></canvas>
+
+          <div class="section-heading">Signal Breakdown</div>
+          <div class="signal-list" id="signalList"></div>
+
+          <div class="section-heading">Phase Accuracy (Opening / Mid / End)</div>
+          <div class="phase-grid" id="phaseGrid"></div>
+
+          <div class="section-heading">Flagged Computer-Like Moves</div>
+          <div class="flagged-list" id="flaggedList"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Import PGN Modal -->
+  <div id="pgnModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Import PGN</h2>
+        <button id="btnCloseModal" class="btn btn-icon" type="button">✕</button>
+      </div>
+      <div style="font-size:12.5px;color:var(--text-muted)">
+        Paste any PGN below (with or without headers and <code>[%clk]</code> clock annotations), or upload a <code>.pgn</code> file.
+      </div>
+      <textarea id="pgnTextarea" placeholder="[Event &quot;Live Chess&quot;]&#10;[White &quot;Alice&quot;]&#10;[Black &quot;Bob&quot;]&#10;&#10;1. e4 e5 2. Nf3 Nc6 ..."></textarea>
+      <div id="pgnError" class="modal-error hidden"></div>
+      <div class="modal-footer">
+        <div style="display:flex;align-items:center;gap:8px">
+          <label class="btn" style="cursor:pointer">
+            Upload .pgn file
+            <input id="pgnFileInput" type="file" accept=".pgn,.txt" hidden />
+          </label>
+          <label style="font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:5px;cursor:pointer">
+            <input id="chkAutoAnalyze" type="checkbox" checked /> Auto-analyze
+          </label>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="btnCancelModal" class="btn" type="button">Cancel</button>
+          <button id="btnLoadPgn" class="btn btn-primary" type="button">Load Game</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BTC QR Zoom Modal -->
+  <div id="qrModal" class="modal-backdrop hidden">
+    <div class="modal qr-modal">
+      <div class="modal-header">
+        <h2>Support via Bitcoin (BTC)</h2>
+        <button id="btnCloseQrModal" class="btn btn-icon" type="button">✕</button>
+      </div>
+      <div class="qr-modal-body">
+        <img src="assets/btc-qr.png" alt="Bitcoin QR code" class="qr-modal-img" />
+        <div class="qr-modal-addr">bc1qm2yn2vka6lgjlmrcu7weyan4k765cd9l9rcae5</div>
+        <button class="btn btn-primary support-copy-btn" type="button" data-copy="bc1qm2yn2vka6lgjlmrcu7weyan4k765cd9l9rcae5">Copy BTC Address</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/review.js"></script>
+</body>
+</html>
